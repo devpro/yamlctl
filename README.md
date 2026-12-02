@@ -193,6 +193,7 @@ Without any schema, it still edits the file, checks nothing, and says so.
 A file naming a schema that cannot be loaded is read with a warning and never written, since checking nothing where the file asked for a check is worse than stopping.
 
 Drafts 07, 2019-09 and 2020-12 are supported, and a schema can be split across files and addresses: every `$ref` is followed, relative to the document's `$id` when it has one.
+A local copy of a published schema works as the published schema, and its relative `$ref`s are read from the files beside it, without the network.
 
 A schema named by an `https://` address, the ones [SchemaStore](https://www.schemastore.org/) publishes for instance, is fetched along with every remote document its `$ref`s reach:
 

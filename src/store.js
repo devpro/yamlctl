@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const documents = new Map();
 const failures = new Map();
+// maps a published address to the local file that replaces it, so that a schema copied to disk works without the network
+const copies = new Map();
 
 // A day, long enough that a pipeline running every few minutes does not download the same schema each time, short enough that a published fix arrives the next day.
 export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -25,8 +27,9 @@ export function cacheDir(env = process.env) {
 // The document at a URI without its fragment, or an error saying why it is not there.
 export function documentAt(uri) {
   if (documents.has(uri)) return documents.get(uri);
-  if (uri.startsWith('file:')) {
-    const path = fileURLToPath(uri);
+  const at = locationOf(uri);
+  if (at.startsWith('file:')) {
+    const path = fileURLToPath(at);
     let parsed;
     try {
       parsed = JSON.parse(readFileSync(path, 'utf8'));
@@ -43,8 +46,14 @@ export function documentAt(uri) {
 
 export function hasDocument(uri) {
   if (documents.has(uri)) return true;
-  if (uri.startsWith('file:')) return existsSync(fileURLToPath(uri));
+  const at = locationOf(uri);
+  if (at.startsWith('file:')) return existsSync(fileURLToPath(at));
   return false;
+}
+
+// gives the local copy of a URI when there is one, because a published schema can be read from disk
+export function locationOf(uri) {
+  return copies.get(uri) ?? uri;
 }
 
 // For a test, or a caller holding a schema that is not in a file.
@@ -55,6 +64,7 @@ export function registerDocument(uri, document) {
 export function forget() {
   documents.clear();
   failures.clear();
+  copies.clear();
 }
 
 // The URI a document's relative references resolve against: its own `$id` when it has one, as the specification says, else where it was read from.
@@ -69,8 +79,14 @@ export function baseOf(document, uri) {
   }
 }
 
-// Every `$ref` in a document, resolved against the document it sits in, fragment dropped: the documents a validation of it can reach.
-export function referencedDocuments(document, base) {
+// finds every `$ref` in a document, resolved against its base and without the fragment: these are the documents that a validation can reach.
+// `uri` is the address of the document, and `location` is where it was read from.
+// treats a document on disk with an `$id` at another address as a copy of a published schema, as a package ships it.
+// reads a relative reference from the file beside the copy when that file exists, because it has the same version as the copy and a copy is often used without the network.
+export function referencedDocuments(document, uri, location = locationOf(uri)) {
+  const base = baseOf(document, uri);
+  const local = location.startsWith('file:') && base !== location;
+  if (local && !copies.has(base)) copies.set(base, location);
   const found = new Set();
   const visit = (node) => {
     if (Array.isArray(node)) return node.forEach(visit);
@@ -78,7 +94,12 @@ export function referencedDocuments(document, base) {
     for (const [key, value] of Object.entries(node)) {
       if (key === '$ref' && typeof value === 'string' && !value.startsWith('#')) {
         try {
-          found.add(new URL(value, base).href.split('#', 1)[0]);
+          const target = new URL(value, base).href.split('#', 1)[0];
+          found.add(target);
+          if (local && !copies.has(target)) {
+            const beside = new URL(value, location).href.split('#', 1)[0];
+            if (beside !== target && beside.startsWith('file:') && existsSync(fileURLToPath(beside))) copies.set(target, beside);
+          }
         } catch {
           // A reference that is not a URL cannot be followed, and validation says so when it reaches it.
         }
@@ -104,18 +125,18 @@ async function prefetchLevel(uris, seen, options) {
   const warnings = new Map(uris.map((uri) => [uri, []]));
   const reached = await Promise.all(uris.map((uri) => reachableDocument(uri, { ...options, warn: (text) => warnings.get(uri).push(text) })));
   for (const text of [...warnings.values()].flat()) options.warn(text);
-  const next = new Set(reached.flatMap((document, i) => (document ? referencedDocuments(document, baseOf(document, uris[i])) : [])).filter((uri) => !seen.has(uri)));
+  const next = new Set(reached.flatMap((document, i) => (document ? referencedDocuments(document, uris[i]) : [])).filter((uri) => !seen.has(uri)));
   for (const uri of next) seen.add(uri);
   await prefetchLevel([...next], seen, options);
 }
 
 async function reachableDocument(uri, options) {
-  if (isRemote(uri)) {
+  if (isRemote(locationOf(uri))) {
     const document = await remoteDocument(uri, options);
     if (document) documents.set(uri, document);
     return document;
   }
-  if (!uri.startsWith('file:') || !hasDocument(uri)) return null;
+  if (!locationOf(uri).startsWith('file:') || !hasDocument(uri)) return null;
   try {
     return documentAt(uri);
   } catch {

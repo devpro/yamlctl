@@ -221,6 +221,49 @@ test('a relative $ref resolves against the document $id, as the specification sa
   assert.equal(hits.get('/published/definitions.json'), undefined);
 });
 
+// makes a local copy of a published schema with an $id that the server never serves, so that only the files on disk can make the check pass
+function localCopy({ withDefinitions = true } = {}) {
+  const dir = emptyDir();
+  const env = { YAMLCTL_CACHE_DIR: join(dir, '.cache') };
+  const id = `${base}/published/schema/project.schema.json`;
+  write(dir, 'schema/project.schema.json', JSON.stringify({
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: id,
+    type: 'object',
+    properties: {
+      owner: { $ref: '#/$defs/owner' },
+      projects: { type: 'object', additionalProperties: { $ref: 'definitions.json#/project' } },
+    },
+    $defs: { owner: { type: 'string', pattern: '^@' } },
+  }));
+  if (withDefinitions) write(dir, 'schema/definitions.json', JSON.stringify(definitions));
+  write(dir, 'data/project.yaml', `# yaml-language-server: $schema=${join(dir, 'schema/project.schema.json')}\nowner: '@me'\nprojects:\n  one:\n    name: One\n`);
+  return { dir: join(dir, 'data'), env };
+}
+
+test('a local copy of a published schema is applied as the published one, its $id and its relative $refs read from the files beside it', async () => {
+  const { dir, env } = localCopy();
+  assert.deepEqual(await cli(dir, ['check', '--offline'], env), { code: 0, out: 'project.yaml: 1 entry, valid\n', err: '' });
+  write(dir, 'project.yaml', read(dir, 'project.yaml').replace("'@me'", 'me').replace('name: One', 'name: One\n    impact: X'));
+  assert.deepEqual(await cli(dir, ['check', '--offline'], env), {
+    code: 1,
+    out: '',
+    err: 'project.yaml.owner: must match the pattern "^@"\nproject.yaml.projects.one.impact: must be one of "LBI", "MBI", "HBI"\n',
+  });
+  assert.match((await cli(dir, ['projects', 'explain', 'name', '--offline'], env)).out, /Display name, from the second document\./);
+  assert.equal(hits.size, 0);
+});
+
+test('a local copy of a published schema missing a document beside it still names that document as not loaded', async () => {
+  const { dir, env } = localCopy({ withDefinitions: false });
+  assert.deepEqual(await cli(dir, ['projects', 'apply', 'two', 'name=Two', '--offline'], env), {
+    code: 1,
+    out: '',
+    err: `error: ${base}/published/schema/definitions.json is referenced by the schema and could not be loaded\n`,
+  });
+  assert.equal(hits.size, 0);
+});
+
 test('nothing is fetched when no file names a remote schema', async () => {
   const dir = emptyDir();
   write(dir, 'servers.yaml', 'servers:\n  web:\n    port: 80\n');
