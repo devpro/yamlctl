@@ -96,10 +96,7 @@ export function referencedDocuments(document, uri, location = locationOf(uri)) {
         try {
           const target = new URL(value, base).href.split('#', 1)[0];
           found.add(target);
-          if (local && !copies.has(target)) {
-            const beside = new URL(value, location).href.split('#', 1)[0];
-            if (beside !== target && beside.startsWith('file:') && existsSync(fileURLToPath(beside))) copies.set(target, beside);
-          }
+          if (local) copyBeside(target, value, location);
         } catch {
           // A reference that is not a URL cannot be followed, and validation says so when it reaches it.
         }
@@ -108,6 +105,13 @@ export function referencedDocuments(document, uri, location = locationOf(uri)) {
   };
   visit(document);
   return [...found];
+}
+
+// records the file beside a local copy as the copy of a published address, but only when that file exists, so that a missing file is still reported under the published address
+function copyBeside(target, reference, location) {
+  if (copies.has(target)) return;
+  const beside = new URL(reference, location).href.split('#', 1)[0];
+  if (beside !== target && beside.startsWith('file:') && existsSync(fileURLToPath(beside))) copies.set(target, beside);
 }
 
 // Fetches every remote document reachable from the URIs given, following `$ref`s through local and remote documents alike, and keeps each one in the cache.
