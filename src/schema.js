@@ -80,8 +80,9 @@ export class Schema {
     this.root = root;
     this.uri = uri;
     this.path = displayUri(uri);
-    this.documents = new Map([[uri, root]]);
-    this.bases = new Map([[uri, baseOf(root, uri)]]);
+    this.documents = new Map();
+    this.bases = new Map();
+    this.keep(root, uri);
     this.missing = [];
     const draft = String(root.$schema ?? '');
     this.Validator = validatorOf(draft);
@@ -90,7 +91,7 @@ export class Schema {
 
     // Every document a reference can reach is given to the validator up front, since it compiles synchronously and cannot go looking for one halfway through.
     const added = new Set([root]);
-    const queue = referencedDocuments(root, this.bases.get(uri));
+    const queue = referencedDocuments(root, uri);
     while (queue.length) {
       const next = queue.shift();
       if (this.documents.has(next)) continue;
@@ -100,14 +101,24 @@ export class Schema {
         continue;
       }
       const document = documentAt(next);
-      this.documents.set(next, document);
-      this.bases.set(next, baseOf(document, next));
+      this.keep(document, next);
       if (!added.has(document)) {
         added.add(document);
         this.added.push([document, next]);
         this.ajv.addSchema(document, next);
       }
-      queue.push(...referencedDocuments(document, this.bases.get(next)));
+      queue.push(...referencedDocuments(document, next));
+    }
+  }
+
+  // keeps a document under its address and under its `$id`, because a `#` reference in it resolves against the `$id`
+  keep(document, uri) {
+    const base = baseOf(document, uri);
+    this.documents.set(uri, document);
+    this.bases.set(uri, base);
+    if (!this.documents.has(base)) {
+      this.documents.set(base, document);
+      this.bases.set(base, base);
     }
   }
 

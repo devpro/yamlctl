@@ -22,6 +22,6 @@ jobs:
       contents: read
       # npm trusted publishing: the package is published with a short-lived OIDC token rather than a stored secret
       id-token: write
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@398cf79719f90e41e3407bc9f060e297629d800d
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@3383097f9def1240f0da277934cd3b8af5e88a9b
     with:
-      workflow-parts-version: 398cf79719f90e41e3407bc9f060e297629d800d
+      workflow-parts-version: 3383097f9def1240f0da277934cd3b8af5e88a9b

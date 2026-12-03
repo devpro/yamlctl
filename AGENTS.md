@@ -20,25 +20,38 @@ Two dependencies, `yaml` for editing a document in place and `ajv` for validatio
 
 ## Working rules
 
-- Do the work directly, in the foreground.
-  No subagents, forks or background tasks unless one is absolutely needed, and ask first even then.
-- Linters for YAML and Markdown are never run by an agent: no `markdownlint`, `yamllint`, no rewrapping a paragraph so a tool would be quieter.
+- **Every command runs in the foreground, and the agent waits for it.**
+  No background commands, no subagents, no forks, no parallel tasks, even for a long command.
+- Headers stay: short documentation still has sections.
+- Linters for YAML and Markdown are never run by an agent: no `markdownlint`, no `yamllint`, no rewrapping a paragraph so that a tool is quieter.
   The repository owner runs them and decides about every finding.
 - Preserve existing comments and formatting when editing a file.
-- Commit only when asked, and never push.
+- If installed, the IstarCI daemon runs the pipeline on every commit by itself, so an agent never starts a run.
+  `istarci wait` waits for the run of `HEAD` and prints the log of each job that failed, and the `pre-push` hook gates a push on it.
+- Commit only when asked, and **never push**.
   Shell scripts are `snake_case` and committed with the executable bit (`git update-index --chmod=+x`).
+  Only create a branch if a commit is requested and the current checkout is on main; create a feature branch if and only if in that case.
+  Never mention the agent name (Claude for example) in a commit.
+  Commit first line should be short and summarize the change, followed by an empty line and then the detailed description of the changes.
+- Documentation is as short as possible.
 
 ## Writing style
 
-Applies to Markdown, code comments, commit messages, command output and prose in scripts.
+Applies to Markdown, code comments, commit messages, command output, input descriptions and prose in scripts.
 
 - **A comment says why, not what, and the why is timeless.**
   The code says what it does.
   A comment records only what cannot be read off it: the failure it prevents, the constraint that made the obvious shape wrong, the alternative rejected and why.
   Never "used to", never "this replaced": a comment is not a conversation log.
+- **Natural, simple English, in the style of ASD-STE100.**
+  Short sentences in the active voice, with common words.
+- **A code comment starts with a verb and lower case, without a dot at the end if a single sentence.**
+  "sets X for Y", "uses X, because Y", "does X, so that Y".
+  Not "Read by X as Y, the Z being W".
 - **One thought per line.**
   Every sentence starts on its own line; a long sentence breaks at a clause boundary, never mid-clause and never to fit a width.
-  There is no maximum line length.
+  Markdown has no maximum line length.
+  A YAML line has at most 180 characters.
 - **No em dash, no en dash.**
   A colon, a comma, or a full stop.
 - **No second person.**
