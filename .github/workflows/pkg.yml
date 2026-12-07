@@ -1,6 +1,7 @@
 name: PKG
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 # purpose: Continuous Delivery (aka Packaging & Shipping)
+# description: publishes the CLI to npmjs.org (yamlctl) and to GitHub Packages (@devpro/yamlctl).
 
 on:
   push:
@@ -16,8 +17,8 @@ permissions:
   contents: read
 
 jobs:
-  npm-publication:
-    name: "Package yamlctl"
+  npmjs-publication:
+    name: "Package yamlctl on npmjs.org"
     permissions:
       contents: read
       # npm trusted publishing: the package is published with a short-lived OIDC token rather than a stored secret
@@ -25,3 +26,18 @@ jobs:
     uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@3383097f9def1240f0da277934cd3b8af5e88a9b
     with:
       workflow-parts-version: 3383097f9def1240f0da277934cd3b8af5e88a9b
+      job-name: Publication on npmjs.org
+
+  github-publication:
+    name: "Package yamlctl on GitHub Packages"
+    permissions:
+      contents: read
+      packages: write
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-npm-publication.yml@3383097f9def1240f0da277934cd3b8af5e88a9b
+    with:
+      workflow-parts-version: 3383097f9def1240f0da277934cd3b8af5e88a9b
+      job-name: Publication on GitHub Packages
+      # GitHub Packages takes only the scope of the owner of the repository, so the name changes here only.
+      build-command: npm pkg set name=@devpro/yamlctl
+      registry-url: https://npm.pkg.github.com
+      scope: "@devpro"
